@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cube Picture</title>
+<style>
+:root{color-scheme:dark;--bg:#14161b;--card:#1e2128;--line:#343946;--text:#eceef3;--dim:#a2a9b8;--go:#ffd500}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:16px;display:grid;gap:16px}
+h1{font-size:1.4rem;margin:0}
+p{margin:0}.dim{color:var(--dim);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:12px;align-content:start;min-width:0}
+@media(min-width:800px){.cols{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}}
+@media(max-width:799px){.cols{display:grid;gap:16px}}
+canvas{display:block;width:100%;border-radius:8px}
+#preview{touch-action:none;cursor:grab;image-rendering:pixelated;max-width:300px;margin:auto}
+label{display:grid;gap:4px}
+label span{display:flex;justify-content:space-between}
+input[type=range]{width:100%;accent-color:var(--go)}
+select,button,input[type=number]{font:inherit;color:inherit;background:#2a2e38;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+.go{background:var(--go);color:#191600;font-weight:700;border:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+input[type=number]{width:90px;flex:none}
+#move{font:600 1rem ui-monospace,monospace}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Cube Picture</h1><p class="dim">Turns a solved Rubik's cube into your picture, using only legal turns.</p></header>
+<div class="cols">
+<section class="card">
+  <input type="file" id="file" accept="image/*" hidden>
+  <button id="pick">Choose an image</button>
+  <canvas id="preview" width="300" height="300" role="img" aria-label="Preview in cube colours"></canvas>
+  <p class="dim" style="text-align:center">Drag to move the crop</p>
+  <label><span>Zoom</span><input type="range" id="zoom" min="1" max="5" step=".01" value="1.35"></label>
+  <label><span>Resolution <b id="nText"></b></span>
+    <div class="row"><input type="range" id="n" min="2" max="200" value="100" aria-label="Resolution slider"><input type="number" id="nNum" min="2" max="200" value="100" aria-label="Resolution"></div></label>
+  <label><span>Style</span><select id="style"><option value="tone">Bold (matches light and dark)</option><option value="color">Natural (matches colours)</option></select></label>
+  <label><span>Brightness</span><input type="range" id="bright" min="-0.3" max="0.3" step=".01" value="0"></label>
+  <label class="row" style="display:flex"><input type="checkbox" id="dither" checked style="flex:none;width:22px;height:22px"><span>Blend shades with dots</span></label>
+  <button class="go" id="solve">Work out the moves</button>
+</section>
+<section class="card">
+  <canvas id="view" width="900" height="900" role="img" aria-label="The cube"></canvas>
+  <p id="status" role="status">Loading…</p>
+  <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Position in the solution">
+  <p class="dim"><span id="count"></span> <span id="move"></span></p>
+  <div class="row"><button id="back" aria-label="One move back">◀ Step</button><button id="play" class="go">Play</button><button id="fwd" aria-label="One move forward">Step ▶</button></div>
+  <div class="row">
+    <label><span>Length</span><select id="secs"><option value="8">8 seconds</option><option value="20" selected>20 seconds</option><option value="60">1 minute</option><option value="0">1 move a second</option></select></label>
+    <label><span>View</span><select id="mode"><option value="cube">Cube</option><option value="front">Picture only</option><option value="net">All six sides</option></select></label>
+  </div>
+  <div class="row"><button id="dlMoves">Save moves</button><button id="dlPng">Save picture</button></div>
+  <details><summary>How to read the moves</summary><p class="dim">Hold the cube as shown at the start. R, L, U, D, F and B are the right, left, top, bottom, front and back sides. A number picks one single layer counted from that side, so 3R turns only the third layer from the right. ' means anticlockwise and 2 means a half turn.</p></details>
+</section>
+</div>
+</main>
+<script>
+/*ENGINE*/
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+const NAMES = ['white', 'yellow', 'red', 'orange', 'blue', 'green'];
+const RGB = [[245, 245, 245], [255, 213, 0], [196, 30, 50], [255, 100, 20], [0, 70, 173], [0, 155, 72]];
+const lin = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+function oklab(r, g, b) {
+  r = lin(r); g = lin(g); b = lin(b);
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s];
+}
+const LAB = RGB.map((c) => oklab(...c));
+const TONES = [4, 2, 3, 1, 0]; // dark to light; green is skipped, it sits too close to red in brightness
+
+// Image pixels (N*N RGBA) -> cube colour ids.
+function toCubeColors(px, N, { style, dither, bright }) {
+  const lab = [], Ls = [];
+  for (let i = 0; i < N * N; i++) { const v = oklab(px[4 * i], px[4 * i + 1], px[4 * i + 2]); lab.push(v); Ls.push(v[0]); }
+  // Stretch brightness to fill the range the six colours can show.
+  const sorted = Ls.slice().sort((a, b) => a - b), at = (q) => sorted[Math.floor(q * (sorted.length - 1))];
+  const lo = at(.02), hi = Math.max(at(.98), lo + .02), tone = style === 'tone';
+  const bottom = tone ? 0 : LAB[4][0], top = tone ? 1 : LAB[0][0];
+  for (const v of lab) v[0] = bottom + (Math.min(1, Math.max(0, (v[0] - lo) / (hi - lo))) + bright) * (top - bottom);
+  const out = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let k = 0; k < N; k++) {
+    const x = y % 2 ? N - 1 - k : k, dir = y % 2 ? -1 : 1, i = y * N + x, v = lab[i];
+    let best = 0, shown;
+    if (tone) {
+      const j = Math.max(0, Math.min(4, Math.round(v[0] * 4)));
+      best = TONES[j]; shown = [j / 4, v[1], v[2]];
+    } else {
+      let bd = 1e9;
+      LAB.forEach((c, j) => { const d = (v[0] - c[0]) ** 2 + (v[1] - c[1]) ** 2 + (v[2] - c[2]) ** 2; if (d < bd) { bd = d; best = j; } });
+      shown = LAB[best];
+    }
+    out[i] = best;
+    if (!dither) continue;
+    for (const [dx, dy, w] of [[dir, 0, 7 / 16], [-dir, 1, 3 / 16], [0, 1, 5 / 16], [dir, 1, 1 / 16]]) {
+      const X = x + dx, Y = y + dy;
+      if (X < 0 || X >= N || Y >= N) continue;
+      for (let c = 0; c < 3; c++) lab[Y * N + X][c] += Math.max(-.25, Math.min(.25, v[c] - shown[c])) * w;
+    }
+  }
+  return out;
+}
+
+let img, crop = { x: .5, y: .27 }, target, sol = null, cube = null, pos = 0, playing = 0, job = 0;
+const scratch = document.createElement('canvas');
+const side = () => Math.min(img.naturalWidth, img.naturalHeight) / +$('zoom').value;
+
+function clampCrop() {
+  const s = side() / 2, w = img.naturalWidth, h = img.naturalHeight;
+  crop.x = Math.min(1 - s / w, Math.max(s / w, crop.x));
+  crop.y = Math.min(1 - s / h, Math.max(s / h, crop.y));
+}
+function refresh() {
+  if (!img) return;
+  stop(); job++; sol = null;
+  const N = +$('n').value;
+  $('nText').textContent = `${N} × ${N}`;
+  clampCrop();
+  scratch.width = scratch.height = N;
+  const g = scratch.getContext('2d', { willReadFrequently: true }), s = side();
+  g.fillStyle = '#fff'; g.fillRect(0, 0, N, N);
+  g.imageSmoothingQuality = 'high';
+  // Shrink in halves: a single big shrink looks noisy in some browsers.
+  let src = img, sx = crop.x * img.naturalWidth - s / 2, sy = crop.y * img.naturalHeight - s / 2, sw = s;
+  while (sw > 2 * N) {
+    const t = document.createElement('canvas'), w = Math.max(N, Math.min(1024, Math.ceil(sw / 2)));
+    t.width = t.height = w;
+    const c = t.getContext('2d'); c.imageSmoothingQuality = 'high';
+    c.drawImage(src, sx, sy, sw, sw, 0, 0, w, w);
+    src = t; sx = sy = 0; sw = w;
+  }
+  g.drawImage(src, sx, sy, sw, sw, 0, 0, N, N);
+  target = toCubeColors(g.getImageData(0, 0, N, N).data, N, { style: $('style').value, dither: $('dither').checked, bright: +$('bright').value });
+  const p = $('preview').getContext('2d');
+  p.imageSmoothingEnabled = false;
+  p.drawImage(faceCanvas(target, 0, N), 0, 0, 300, 300);
+  cube = new Cube(N, schemeFor(5));
+  pos = 0;
+  $('status').textContent = 'Ready. Press “Work out the moves”.';
+  controls(); draw();
+}
+function faceCanvas(data, f, N) {
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), im = g.createImageData(N, N);
+  for (let i = 0; i < N * N; i++) { const q = RGB[data[f * N * N + i]]; im.data.set([q[0], q[1], q[2], 255], 4 * i); }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+// Draw one face as a parallelogram: origin, then the vectors along its rows and columns.
+function face(g, f, ox, oy, ax, ay, bx, by, shade) {
+  const N = cube.N;
+  g.save();
+  g.setTransform(ax / N, ay / N, bx / N, by / N, ox, oy);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(faceCanvas(cube.s, f, N), 0, 0);
+  if (shade) { g.fillStyle = `rgba(0,0,0,${shade})`; g.fillRect(0, 0, N, N); }
+  const cell = Math.hypot(ax, ay) / N;
+  if (cell > 5) {
+    g.strokeStyle = '#111'; g.lineWidth = Math.min(.12, 2.5 / cell); g.beginPath();
+    for (let i = 0; i <= N; i++) { g.moveTo(i, 0); g.lineTo(i, N); g.moveTo(0, i); g.lineTo(N, i); }
+    g.stroke();
+  }
+  g.restore();
+}
+function draw() {
+  if (!cube) return;
+  const v = $('view'), g = v.getContext('2d'), mode = $('mode').value;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 900, 900);
+  if (mode === 'front') face(g, 0, 10, 10, 880, 0, 0, 880, 0);
+  else if (mode === 'net') {
+    const s = 215, x = 15, y = 125, at = { 1: [1, 0], 5: [0, 1], 0: [1, 1], 2: [2, 1], 3: [3, 1], 4: [1, 2] };
+    for (const f in at) face(g, +f, x + at[f][0] * (s + 3), y + at[f][1] * (s + 3), s, 0, 0, s, 0);
+  } else {
+    const s = 700, d = 180;
+    face(g, 0, 10, 10 + d, s, 0, 0, s, 0);
+    face(g, 1, 10 + d, 10, s, 0, -d, d, .12);
+    face(g, 2, 10 + s, 10 + d, d, -d, 0, s, .28);
+  }
+}
+function go(to) {
+  if (!sol) return;
+  to = Math.max(0, Math.min(sol.moves.length, Math.round(to)));
+  while (pos < to) cube.move(sol.moves[pos++]);
+  while (pos > to) { const [a, l, t] = sol.moves[--pos]; cube.move([a, l, 4 - t]); }
+  controls(); draw();
+}
+function controls() {
+  const n = sol ? sol.moves.length : 0;
+  for (const id of ['scrub', 'back', 'play', 'fwd', 'dlMoves', 'dlPng']) $(id).disabled = !sol || !n && id !== 'dlPng';
+  $('scrub').max = n; $('scrub').value = pos;
+  $('count').textContent = sol ? `Move ${pos.toLocaleString()} of ${n.toLocaleString()}` : '';
+  $('move').textContent = sol && pos ? notation(sol.N, sol.moves[pos - 1]) : '';
+  $('play').textContent = playing ? 'Pause' : pos && pos === n ? 'Replay' : 'Play';
+}
+function stop() { cancelAnimationFrame(playing); playing = 0; }
+function play() {
+  if (pos === sol.moves.length) go(0);
+  const n = sol.moves.length, secs = +$('secs').value, rate = secs ? Math.max(1, n / secs) : 1;
+  let last = performance.now(), exact = pos;
+  const tick = (now) => {
+    exact += (now - last) / 1000 * rate; last = now;
+    playing = requestAnimationFrame(tick);
+    if (Math.floor(exact) > pos) go(Math.floor(exact));
+    if (pos >= n) { stop(); controls(); }
+  };
+  playing = requestAnimationFrame(tick); controls();
+}
+async function solve() {
+  stop();
+  const id = ++job, N = +$('n').value, it = solvePicture(N, target);
+  $('solve').disabled = true; $('status').textContent = 'Working out the moves…';
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    let r, t = performance.now();
+    while (!(r = it.next()).done) {
+      if (performance.now() - t > 40) { await new Promise((q) => setTimeout(q)); if (id !== job) return; t = performance.now(); }
+    }
+    if (id !== job) return;
+    sol = r.value; cube = new Cube(N, sol.faceColors); pos = 0;
+    if (sol.wrong) throw new Error(`${sol.wrong} stickers ended up wrong`);
+    const k = sol.changed.length;
+    $('status').textContent = `Solved in ${sol.moves.length.toLocaleString()} moves, and checked by replaying them on a fresh cube.` +
+      (k ? ` ${k} edge sticker${k > 1 ? 's were' : ' was'} recoloured, because a real cube doesn't have the pieces for the exact picture.` : '');
+    controls(); draw();
+    $('view').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (sol.moves.length) play();
+  } catch (e) { sol = null; controls(); $('status').textContent = 'Something went wrong: ' + e.message; }
+  finally { $('solve').disabled = false; }
+}
+function load(url, isSample) {
+  const i = new Image();
+  i.onload = () => { img = i; crop = isSample ? { x: .5, y: .27 } : { x: .5, y: .5 }; $('zoom').value = isSample ? 1.35 : 1; refresh(); };
+  i.onerror = () => { $('status').textContent = "That file couldn't be opened as an image. Try a JPG or PNG."; };
+  i.src = url;
+}
+function save(name, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$('pick').onclick = () => $('file').click();
+$('file').onchange = (e) => { if (e.target.files[0]) load(URL.createObjectURL(e.target.files[0])); };
+$('n').oninput = () => { $('nNum').value = $('n').value; refresh(); };
+$('nNum').onchange = () => { const v = Math.max(2, Math.min(200, Math.round(+$('nNum').value) || 100)); $('n').value = $('nNum').value = v; refresh(); };
+for (const id of ['zoom', 'bright', 'style', 'dither']) $(id).oninput = refresh;
+let drag = null;
+$('preview').onpointerdown = (e) => { drag = [e.clientX, e.clientY]; $('preview').setPointerCapture(e.pointerId); };
+$('preview').onpointermove = (e) => {
+  if (!drag || !img) return;
+  const k = side() / $('preview').clientWidth;
+  crop.x -= (e.clientX - drag[0]) * k / img.naturalWidth; crop.y -= (e.clientY - drag[1]) * k / img.naturalHeight;
+  drag = [e.clientX, e.clientY]; refresh();
+};
+$('preview').onpointerup = $('preview').onpointercancel = () => { drag = null; };
+$('solve').onclick = solve;
+$('play').onclick = () => { if (playing) { stop(); controls(); } else play(); };
+$('back').onclick = () => { stop(); go(pos - 1); };
+$('fwd').onclick = () => { stop(); go(pos + 1); };
+$('scrub').oninput = () => { stop(); go(+$('scrub').value); };
+$('secs').onchange = () => { if (playing) { stop(); play(); } };
+$('mode').onchange = draw;
+$('dlMoves').onclick = () => {
+  const c = sol.faceColors.map((k) => NAMES[k]);
+  save('cube-moves.txt', new Blob([`${sol.N}x${sol.N}x${sol.N} cube, ${sol.moves.length} moves\nStart solved, with ${c[0]} in front, ${c[1]} on top and ${c[2]} on the right.\n\n` + sol.moves.map((m) => notation(sol.N, m)).join(' ') + '\n'], { type: 'text/plain' }));
+};
+$('dlPng').onclick = () => {
+  const N = sol.N, k = Math.ceil(1000 / N), c = document.createElement('canvas'); c.width = c.height = N * k;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(faceCanvas(sol.target, 0, N), 0, 0, N * k, N * k);
+  c.toBlob((b) => save('cube-picture.png', b));
+};
+controls();
+load('/*SAMPLE*/', true);
+</script>
+</body>
+</html>
