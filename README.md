@@ -1,27 +1,84 @@
 # Image to Rubik's
 
-Turns a solved NxNxN Rubik's cube (2x2 to 200x200) into any picture, using only legal turns.
+Turn a solved Rubik's cube into any picture, using only legal moves.
 
-**Try it: https://aquast1.github.io/image-to-rubiks/**
+**[Try it in your browser](https://aquast1.github.io/image-to-rubiks/)**
 
-![The Mona Lisa on a 100x100 cube](example.png)
+![The Mona Lisa on one side of a 100x100 cube](social.png)
 
-Upload an image, crop it, pick a size, then watch the cube solve itself into your picture or download the moves.
+Upload an image, crop it to a square and choose a cube size from 2x2 to 200x200. The app works out the
+moves, plays them as an animation, and lets you download the move list or the finished picture.
+Everything runs in your browser, so your image never leaves your device.
 
-It also works offline: `index.html` is one self-contained file. Images stay on your device.
+## Made with AI
 
-- `src/engine.js`: cube model and solver
-- `src/player.js`: draws the cube and plays the animation
-- `src/page.html`: the page and image conversion
-- `node build.js`: rebuild `index.html`
-- `node test/test.js`: run the tests
+This project was made by AI. The code, tests and documentation were written by Claude (Anthropic's
+Claude Opus 5.6), running in [OpenClaw](https://github.com/openclaw/openclaw).
+[@aquast1](https://github.com/aquast1) had the idea, directed the work and gave feedback, but did not
+program it.
 
-How it works: centre stickers are placed with commutators that carry many stickers of a row at once.
-Corners and edges use pure 3-cycles. The finished move list is replayed on a fresh cube to check it.
+## How it works
 
-A few pictures are impossible on a real cube because two edge spots would need the same piece.
-In that case the solver recolours one edge sticker and says so.
+1. **Colours.** The image is reduced to the six cube colours, with optional dithering to suggest the
+   shades in between.
+2. **Centres.** Most stickers are centre pieces. They are placed with commutators: short move sequences
+   that shift a few chosen pieces and leave the rest of the front alone. On a big cube, one sequence can
+   carry many stickers from the same row.
+3. **Corners and edges.** These are placed with sequences that cycle exactly three pieces.
+4. **Check.** The finished move list is replayed on a fresh solved cube and compared with the picture.
 
-Sample image: Mona Lisa by Leonardo da Vinci, public domain, via Wikimedia Commons (C2RMF).
+The Mona Lisa above takes 14,073 moves on a 100x100 cube.
 
-Hobby project, not affiliated with or endorsed by Rubik's.
+## Limits
+
+- **It doesn't look for the shortest solution.** Fewer moves may be possible.
+- **Only the front shows the picture.** The other five sides end up scrambled.
+- **A few pictures are impossible on a real cube,** because two edge spots would need the same piece. The
+  solver then recolours one edge sticker in each affected set and tells you.
+
+## Reading the moves
+
+Hold the cube with the colours given at the top of the move list. `R L U D F B` are the right, left, top,
+bottom, front and back sides. A number picks one single layer counted from that side, so `3R` turns only
+the third layer from the right. `'` means anticlockwise and `2` means a half turn.
+
+## Run it yourself
+
+Download `index.html` and open it. It is one self-contained file that also works offline.
+
+To change the code you need [Node.js](https://nodejs.org) 18 or newer. There is nothing to install.
+
+```
+npm test         # run the solver tests
+npm run build    # rebuild index.html from src/
+```
+
+| File | What it does |
+| --- | --- |
+| `src/engine.js` | Cube model and solver |
+| `src/player.js` | Draws the cube and plays the animation |
+| `src/page.html` | The page, image conversion and downloads |
+| `build.js` | Packs everything into `index.html` |
+| `test/test.js` | Solves thousands of pictures and checks them, including with a second, separate cube model |
+
+`index.html` is generated, so edit the files in `src/` instead.
+
+## Credits
+
+- **Sample image:** *Mona Lisa* by Leonardo da Vinci. Photo by C2RMF, retouched version from
+  [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg),
+  public domain.
+- **Solving large cubes:** [RCube](https://github.com/ShellPuppy/RCube) by ShellPuppy describes moving many
+  centre pieces with one commutator, and credits
+  [Jaap Scherphuis's puzzle pages](https://www.jaapsch.net/puzzles/cube7.htm) for the commutator. This
+  solver uses the same general idea. No code was copied.
+- **Colour matching:** the [Oklab](https://bottosson.github.io/posts/oklab/) colour space by Björn Ottosson.
+- **Dithering:** the Floyd-Steinberg method, by Robert W. Floyd and Louis Steinberg.
+- **Preview image font:** [Inter](https://rsms.me/inter/) by Rasmus Andersson.
+
+## Licence
+
+The code is available under the [MIT licence](LICENSE). The sample painting is in the public domain.
+
+Rubik's and Rubik's Cube are trademarks of their owner. This is a free hobby project and is not affiliated
+with or endorsed by Rubik's.

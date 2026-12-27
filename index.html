@@ -71,14 +71,14 @@ a{color:inherit}:focus-visible{outline:2px solid var(--go);outline-offset:2px}
   <details><summary>How to read the moves</summary><p class="dim">Hold the cube as shown at the start. R, L, U, D, F and B are the right, left, top, bottom, front and back sides. A number picks one single layer counted from that side, so 3R turns only the third layer from the right. ' means anticlockwise and 2 means a half turn.</p></details>
 </section>
 </div>
-<footer class="dim">Free hobby project. Not affiliated with or endorsed by Rubik's. <a href="https://github.com/aquast1/image-to-rubiks">Source code</a></footer>
+<footer class="dim">Free hobby project, made with AI (Claude). Not affiliated with or endorsed by Rubik's. <a href="https://github.com/aquast1/image-to-rubiks">Source code and credits</a></footer>
 </main>
 <script>
 // NxNxN cube engine and "solved cube -> picture" solver.
 // Coordinates: x right, y up, z toward the viewer, each 0..N-1.
 // A move is [axis, layer, t]: t quarter turns clockwise seen from the + end of the axis.
 const F = 0, U = 1, R = 2, B = 3, D = 4, L = 5;
-const COLORS = ['W', 'Y', 'R', 'O', 'B', 'G'];
+// Colour ids: 0 white, 1 yellow, 2 red, 3 orange, 4 blue, 5 green. Opposite sides are 0/1, 2/3, 4/5.
 
 function toXYZ(N, i) {
   const m = N - 1, f = Math.floor(i / (N * N)), k = i % (N * N), r = Math.floor(k / N), c = k % N;
@@ -423,7 +423,7 @@ function notation(N, [axis, layer, t]) {
   return (depth > 1 ? depth : '') + (near ? 'RUF' : 'LDB')[axis] + (q === 2 ? '2' : q === 3 ? "'" : '');
 }
 
-if (typeof module !== 'undefined') module.exports = { Cube, solvePicture, makeReachable, notation, movePos, schemeFor, MoveList };
+if (typeof module !== 'undefined') module.exports = { Cube, solvePicture, notation };
 
 // Draws the cube (including layers in mid-turn) and plays a solution.
 const VIEW = 900, START_SPEED = 2.2, SHOW_TURNS = 14, REVEAL = 1.4; // speeds in turns per second

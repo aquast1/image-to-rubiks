@@ -1,4 +1,4 @@
-const { Cube, solvePicture, notation } = require('../src/engine.js');
+const { solvePicture, notation } = require('../src/engine.js');
 const assert = require('assert');
 const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
 

@@ -2,7 +2,7 @@
 // Coordinates: x right, y up, z toward the viewer, each 0..N-1.
 // A move is [axis, layer, t]: t quarter turns clockwise seen from the + end of the axis.
 const F = 0, U = 1, R = 2, B = 3, D = 4, L = 5;
-const COLORS = ['W', 'Y', 'R', 'O', 'B', 'G'];
+// Colour ids: 0 white, 1 yellow, 2 red, 3 orange, 4 blue, 5 green. Opposite sides are 0/1, 2/3, 4/5.
 
 function toXYZ(N, i) {
   const m = N - 1, f = Math.floor(i / (N * N)), k = i % (N * N), r = Math.floor(k / N), c = k % N;
@@ -347,4 +347,4 @@ function notation(N, [axis, layer, t]) {
   return (depth > 1 ? depth : '') + (near ? 'RUF' : 'LDB')[axis] + (q === 2 ? '2' : q === 3 ? "'" : '');
 }
 
-if (typeof module !== 'undefined') module.exports = { Cube, solvePicture, makeReachable, notation, movePos, schemeFor, MoveList };
+if (typeof module !== 'undefined') module.exports = { Cube, solvePicture, notation };
