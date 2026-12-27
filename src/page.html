@@ -67,7 +67,8 @@ a{color:inherit}:focus-visible{outline:2px solid var(--go);outline-offset:2px}
     <label><span>Length</span><select id="secs"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="40">40 seconds</option><option value="90">90 seconds</option></select></label>
     <label><span>View</span><select id="mode"><option value="cube">Cube</option><option value="front">Picture only</option><option value="net">All six sides</option></select></label>
   </div>
-  <div class="row"><button id="dlMoves">Save moves</button><button id="dlPng">Save picture</button></div>
+  <div class="row"><button id="dlMoves">Save moves</button><button id="dlPng">Save picture</button><button id="dlVideo">Make video</button></div>
+  <p id="videoNote" class="dim" role="status" hidden></p>
   <details><summary>How to read the moves</summary><p class="dim">Hold the cube as shown at the start. R, L, U, D, F and B are the right, left, top, bottom, front and back sides. A number picks one single layer counted from that side, so 3R turns only the third layer from the right. ' means anticlockwise and 2 means a half turn.</p></details>
 </section>
 </div>
@@ -76,6 +77,8 @@ a{color:inherit}:focus-visible{outline:2px solid var(--go);outline-offset:2px}
 <script>
 /*ENGINE*/
 /*PLAYER*/
+/*MUXER*/
+/*VIDEO*/
 </script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -122,7 +125,7 @@ function toCubeColors(px, N, { style, dither, bright }) {
   return out;
 }
 
-let img, crop = { x: .5, y: .27 }, target, sol = null, job = 0;
+let img, crop = { x: .5, y: .27 }, target, sol = null, job = 0, video = null, videoJob = 0;
 const player = new Player($('view'), RGB, controls);
 const scratch = document.createElement('canvas');
 const side = () => Math.min(img.naturalWidth, img.naturalHeight) / +$('zoom').value;
@@ -134,7 +137,7 @@ function clampCrop() {
 }
 function refresh() {
   if (!img) return;
-  job++; sol = null;
+  job++; sol = null; clearVideo();
   const N = +$('n').value;
   $('nText').textContent = `${N} × ${N}`;
   clampCrop();
@@ -168,7 +171,7 @@ function faceCanvas(data, f, N) {
 }
 function controls() {
   const n = sol ? player.steps.length : 0, at = player.at;
-  for (const id of ['scrub', 'back', 'play', 'fwd', 'dlMoves', 'dlPng']) $(id).disabled = !sol || !n && id !== 'dlPng';
+  for (const id of ['scrub', 'back', 'play', 'fwd', 'dlMoves', 'dlPng', 'dlVideo']) $(id).disabled = !sol || !n && id !== 'dlPng';
   $('scrub').max = n; $('scrub').value = at;
   $('count').textContent = sol ? `Move ${player.moves.toLocaleString()} of ${sol.moves.length.toLocaleString()}` : '';
   $('play').textContent = player.playing ? 'Pause' : at && at === n ? 'Replay' : 'Play';
@@ -185,7 +188,7 @@ async function solve() {
       if (performance.now() - t > 40) { await new Promise((q) => setTimeout(q)); if (id !== job) return; t = performance.now(); }
     }
     if (id !== job) return;
-    sol = r.value;
+    sol = r.value; clearVideo();
     if (sol.wrong) throw new Error(`${sol.wrong} stickers ended up wrong`);
     const k = sol.changed.length;
     $('status').textContent = `Solved in ${sol.moves.length.toLocaleString()} moves, and checked by replaying them on a fresh cube.` +
@@ -225,8 +228,38 @@ $('play').onclick = () => { if (player.playing) { player.stop(); player.changed(
 $('back').onclick = () => player.stepBy(-1);
 $('fwd').onclick = () => player.stepBy(1);
 $('scrub').oninput = () => player.seek(+$('scrub').value);
-$('secs').onchange = () => { if (player.playing) play(); };
+$('secs').onchange = () => { clearVideo(); if (player.playing) play(); };
 $('mode').onchange = () => { player.mode = $('mode').value; player.draw(); };
+// Making a video takes a while, so it is a separate step from saving it: phones only allow the
+// share sheet (the way to reach Photos) straight after a tap.
+let making = false;
+function note(text) { $('videoNote').hidden = !text; $('videoNote').textContent = text; }
+function clearVideo() { videoJob++; video = null; making = false; $('dlVideo').textContent = 'Make video'; note(''); }
+const useShareSheet = () => matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [video] });
+async function saveVideo() {
+  if (!useShareSheet()) return save(video.name, video);
+  try { await navigator.share({ files: [video] }); } catch (e) { if (e.name !== 'AbortError') save(video.name, video); }
+}
+$('dlVideo').onclick = async () => {
+  if (video) return saveVideo();
+  if (making) return clearVideo();
+  player.stop(); player.changed();
+  clearVideo(); making = true;
+  const id = videoJob, live = () => id === videoJob;
+  $('dlVideo').textContent = 'Cancel'; note('Making your video… 0%. Keep this page open.');
+  let lock = null;
+  try { lock = await navigator.wakeLock.request('screen'); } catch { /* optional: only stops the screen sleeping */ }
+  try {
+    const blob = await makeVideo(sol, RGB, +$('secs').value, (p) => { if (live()) note(`Making your video… ${Math.floor(p * 100)}%. Keep this page open.`); }, () => !live());
+    if (!blob || !live()) return;
+    video = new File([blob], `cube-${sol.N}x${sol.N}.mp4`, { type: 'video/mp4' }); making = false;
+    $('dlVideo').textContent = 'Save video';
+    const mb = Math.max(1, Math.round(blob.size / 1e6));
+    if (useShareSheet()) note(`Your video is ready (${mb} MB). Tap “Save video”.`);
+    else { note(`Your video is ready (${mb} MB) and should be in your downloads.`); saveVideo(); }
+  } catch (e) { if (live()) { clearVideo(); note("The video couldn't be made. " + e.message); } }
+  finally { if (lock) lock.release().catch(() => {}); }
+};
 $('dlMoves').onclick = () => {
   const c = sol.faceColors.map((k) => NAMES[k]);
   save('cube-moves.txt', new Blob([`${sol.N}x${sol.N}x${sol.N} cube, ${sol.moves.length} moves\nStart solved, with ${c[0]} in front, ${c[1]} on top and ${c[2]} on the right.\n\n` + sol.moves.map((m) => notation(sol.N, m)).join(' ') + '\n'], { type: 'text/plain' }));

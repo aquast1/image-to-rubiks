@@ -7,7 +7,7 @@ Turn a solved Rubik's cube into any picture, using only legal moves.
 ![The Mona Lisa on one side of a 100x100 cube](social.png)
 
 Upload an image, crop it to a square and choose a cube size from 2x2 to 200x200. The app works out the
-moves, plays them as an animation, and lets you download the move list or the finished picture.
+moves, plays them as an animation, and lets you download the move list, the finished picture or a video.
 Everything runs in your browser, so your image never leaves your device.
 
 ## Made with AI
@@ -35,6 +35,8 @@ The Mona Lisa above takes 14,073 moves on a 100x100 cube.
 - **Only the front shows the picture.** The other five sides end up scrambled.
 - **A few pictures are impossible on a real cube,** because two edge spots would need the same piece. The
   solver then recolours one edge sticker in each affected set and tells you.
+- **Making videos needs a browser with built-in H.264 encoding,** such as an up-to-date Safari, Chrome or
+  Edge. Everything else works without it.
 
 ## Reading the moves
 
@@ -57,6 +59,7 @@ npm run build    # rebuild index.html from src/
 | --- | --- |
 | `src/engine.js` | Cube model and solver |
 | `src/player.js` | Draws the cube and plays the animation |
+| `src/video.js` | Turns the animation into an MP4 |
 | `src/page.html` | The page, image conversion and downloads |
 | `build.js` | Packs everything into `index.html` |
 | `test/test.js` | Solves thousands of pictures and checks them, including with a second, separate cube model |
@@ -74,6 +77,8 @@ npm run build    # rebuild index.html from src/
   solver uses the same general idea. No code was copied.
 - **Colour matching:** the [Oklab](https://bottosson.github.io/posts/oklab/) colour space by Björn Ottosson.
 - **Dithering:** the Floyd-Steinberg method, by Robert W. Floyd and Louis Steinberg.
+- **Writing MP4 files:** [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) by Vanilagy, MIT licence
+  ([included copy](src/vendor/mp4-muxer.LICENSE)).
 - **Preview image font:** [Inter](https://rsms.me/inter/) by Rasmus Andersson.
 
 ## Licence

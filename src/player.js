@@ -84,23 +84,28 @@ class Player {
     const p = build(a), k = W / p[n];
     return { D, n, p: p.map((v) => v * k) };
   }
+  // Put the cube in the state it has `time` seconds into a timeline.
+  showAt({ D, n, p }, time) {
+    const S = this.steps.length, C = this.C;
+    const x = Math.min(n, time / D * n), i = Math.min(n - 1, Math.floor(x)), where = time >= D ? C[S] : p[i] + (p[i + 1] - p[i]) * (x - i);
+    while (this.at < S && C[this.at + 1] <= where + 1e-6) this.apply(1);
+    this.turn = 0;
+    if (this.at < S) {
+      const w = C[this.at + 1] - C[this.at], speed = (p[i + 1] - p[i]) * n / D / w;
+      if (speed < SHOW_TURNS) this.turn = smooth((where - C[this.at]) / w);
+      else this.upright(); // too fast to follow: only show the front while it is the right way up
+    } else this.reveal = smooth((time - D) / REVEAL);
+  }
   play(seconds) {
     const S = this.steps.length; if (!S) return;
     this.stop(); if (this.at >= S) this.jump(0);
     this.reveal = 0; this.playing = true;
-    const { D, n, p } = this.timeline(seconds), C = this.C;
-    let i0 = 0; while (i0 < n && p[i0] < C[this.at]) i0++;
+    const line = this.timeline(seconds), { D, n, p } = line;
+    let i0 = 0; while (i0 < n && p[i0] < this.C[this.at]) i0++;
     let time = i0 / n * D, last = performance.now();
     const tick = (now) => {
       time += Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; // no big leap after a stall
-      const x = Math.min(n, time / D * n), i = Math.min(n - 1, Math.floor(x)), where = time >= D ? C[S] : p[i] + (p[i + 1] - p[i]) * (x - i);
-      while (this.at < S && C[this.at + 1] <= where + 1e-6) this.apply(1);
-      this.turn = 0;
-      if (this.at < S) {
-        const w = C[this.at + 1] - C[this.at], speed = (p[i + 1] - p[i]) * n / D / w;
-        if (speed < SHOW_TURNS) this.turn = smooth((where - C[this.at]) / w);
-        else this.upright(); // too fast to follow: only show the front while it is the right way up
-      } else this.reveal = smooth((time - D) / REVEAL);
+      this.showAt(line, time);
       if (time >= D + REVEAL) { this.reveal = 1; this.playing = false; return this.changed(); }
       this.raf = requestAnimationFrame(tick); this.changed();
     };
@@ -117,7 +122,7 @@ class Player {
     return t;
   }
   draw() {
-    const { g, N, L, T } = this;
+    const { g } = this;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, VIEW, VIEW);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     if (this.mode === 'front') return void g.drawImage(this.face(0), 10, 10, 880, 880);
@@ -126,8 +131,14 @@ class Player {
       for (const f in at) g.drawImage(this.face(+f), 15 + at[f][0] * 218, 125 + at[f][1] * 218, 215, 215);
       return;
     }
+    this.drawCube(g, VIEW / 2, VIEW / 2, (540 + 320 * this.reveal) / 2);
+  }
+  // Draws the cube centred on (midX, midY); u is half its side length in pixels.
+  drawCube(g, midX, midY, u) {
+    const { N, L, T } = this;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     const q = this.reveal, done = this.total ? this.moves / this.total : 0;
-    const yaw = (-.62 + .2 * Math.sin(done * Math.PI) ** 2) * (1 - q), pitch = .42 * (1 - q), u = (540 + 320 * q) / 2;
+    const yaw = (-.62 + .2 * Math.sin(done * Math.PI) ** 2) * (1 - q), pitch = .42 * (1 - q);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const cam = ([x, y, z]) => { const b = -x * sy + z * cy; return [x * cy + z * sy, y * cp - b * sp, y * sp + b * cp]; };
     const step = this.turn ? this.steps[this.at] : null, k = step ? step[0][0] : 0, ang = new Array(N).fill(0);
@@ -142,7 +153,7 @@ class Player {
       if (n[k]) { const e = n[k] > 0 ? hi : lo; if (e !== (n[k] > 0 ? N - 1 : 0)) { inside = true; O[k] = -1 + 2 * (n[k] > 0 ? hi + 1 : lo) / N; } }
       else { const from = ((c[k] || r[k]) > 0 ? lo : N - 1 - hi) * T, len = (hi - lo + 1) * T; if (c[k]) { x = from; w = len; } else { y = from; h = len; } }
       const P = cam(spin(O, k, a)), A = cam(spin(c, k, a)), B = cam(spin(r, k, a));
-      g.setTransform(A[0] * u / L, -A[1] * u / L, B[0] * u / L, -B[1] * u / L, VIEW / 2 + P[0] * u, VIEW / 2 - P[1] * u);
+      g.setTransform(A[0] * u / L, -A[1] * u / L, B[0] * u / L, -B[1] * u / L, midX + P[0] * u, midY - P[1] * u);
       if (inside) { g.fillStyle = '#0b0c0f'; g.fillRect(0, 0, L, L); return; }
       g.drawImage(this.face(f), x, y, w, h, x, y, w, h);
       const dark = .1 * wn[1] ** 2 + .3 * wn[0] ** 2;
