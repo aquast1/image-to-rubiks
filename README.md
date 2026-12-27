@@ -1,4 +1,4 @@
-# Cube Picture
+# Image to Rubik's
 
 Turns a solved NxNxN Rubik's cube (2x2 to 200x200) into any picture, using only legal turns.
 
