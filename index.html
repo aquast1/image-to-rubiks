@@ -448,7 +448,10 @@ class Player {
     this.at = this.moves = this.net = 0; this.reveal = 0; this.turn = 0; this.total = moves.length;
     this.T = Math.max(4, Math.floor(1000 / N)); this.L = N * this.T;
     const mk = (s) => { const c = document.createElement('canvas'); c.width = c.height = s; return c; };
-    this.small = mk(N); this.pix = this.small.getContext('2d').createImageData(N, N);
+    // One small canvas per face. Safari can draw from a canvas late, so sharing one between faces
+    // made every side show whichever face was painted last.
+    this.small = FACES.map(() => mk(N).getContext('2d', { willReadFrequently: true }));
+    this.pix = this.small[0].createImageData(N, N);
     this.grid = mk(this.L);
     const gg = this.grid.getContext('2d'), w = Math.min(10, Math.max(1, .15 * this.T));
     gg.fillStyle = `rgba(0,0,0,${N > 120 ? .3 : .5})`;
@@ -528,11 +531,11 @@ class Player {
   }
   face(f) {
     const t = this.tex[f]; if (!this.dirty[f]) return t;
-    const { N, pix, small, L } = this, d = pix.data, s = this.cube.s, o = f * N * N;
+    const { N, pix, L } = this, small = this.small[f], d = pix.data, s = this.cube.s, o = f * N * N;
     for (let i = 0; i < N * N; i++) { const q = this.palette[s[o + i]]; d[4 * i] = q[0]; d[4 * i + 1] = q[1]; d[4 * i + 2] = q[2]; d[4 * i + 3] = 255; }
-    small.getContext('2d').putImageData(pix, 0, 0);
+    small.putImageData(pix, 0, 0);
     const g = t.getContext('2d'); g.imageSmoothingEnabled = false;
-    g.drawImage(small, 0, 0, L, L); g.drawImage(this.grid, 0, 0);
+    g.drawImage(small.canvas, 0, 0, L, L); g.drawImage(this.grid, 0, 0);
     this.dirty[f] = false;
     return t;
   }
