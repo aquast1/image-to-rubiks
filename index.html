@@ -32,8 +32,7 @@ button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
 .go{background:var(--go);color:#191600;font-weight:700;border:0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
 input[type=number]{width:90px;flex:none}
-a{color:inherit}#move{font:600 1rem ui-monospace,monospace}
-:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+a{color:inherit}:focus-visible{outline:2px solid var(--go);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -57,7 +56,7 @@ a{color:inherit}#move{font:600 1rem ui-monospace,monospace}
   <canvas id="view" width="900" height="900" role="img" aria-label="The cube"></canvas>
   <p id="status" role="status">Loading…</p>
   <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Position in the solution">
-  <p class="dim"><span id="count"></span> <span id="move"></span></p>
+  <p class="dim"><span id="count"></span></p>
   <div class="row"><button id="back" aria-label="One move back">◀ Step</button><button id="play" class="go">Play</button><button id="fwd" aria-label="One move forward">Step ▶</button></div>
   <div class="row">
     <label><span>Length</span><select id="secs"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="40">40 seconds</option><option value="90">90 seconds</option></select></label>
@@ -669,8 +668,6 @@ function controls() {
   for (const id of ['scrub', 'back', 'play', 'fwd', 'dlMoves', 'dlPng']) $(id).disabled = !sol || !n && id !== 'dlPng';
   $('scrub').max = n; $('scrub').value = at;
   $('count').textContent = sol ? `Move ${player.moves.toLocaleString()} of ${sol.moves.length.toLocaleString()}` : '';
-  const st = sol && at ? player.steps[at - 1] : [];
-  $('move').textContent = st.slice(0, 4).map((m) => notation(sol.N, m)).join(' ') + (st.length > 4 ? ' …' : '');
   $('play').textContent = player.playing ? 'Pause' : at && at === n ? 'Replay' : 'Play';
 }
 const play = () => player.play(+$('secs').value);
