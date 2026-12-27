@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Image to Rubik's</title>
+<meta name="description" content="Turn a solved Rubik's cube into any picture, using only legal moves. Free, and your image stays on your device.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Image to Rubik's">
+<meta property="og:description" content="Turn a solved Rubik's cube into any picture, using only legal moves.">
+<meta property="og:url" content="https://aquast1.github.io/image-to-rubiks/">
+<meta property="og:image" content="https://aquast1.github.io/image-to-rubiks/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 3'%3E%3Crect width='3' height='3' fill='%23ffd500'/%3E%3Cpath d='M0 0h1v1H0zM2 1h1v1H2z' fill='%23c41e32'/%3E%3Cpath d='M1 1h1v1H1zM0 2h1v1H0z' fill='%230046ad'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--bg:#14161b;--card:#1e2128;--line:#343946;--text:#eceef3;--dim:#a2a9b8;--go:#ffd500}
 *{box-sizing:border-box}
@@ -24,13 +32,13 @@ button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
 .go{background:var(--go);color:#191600;font-weight:700;border:0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
 input[type=number]{width:90px;flex:none}
-#move{font:600 1rem ui-monospace,monospace}
+a{color:inherit}#move{font:600 1rem ui-monospace,monospace}
 :focus-visible{outline:2px solid var(--go);outline-offset:2px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>Image to Rubik's</h1><p class="dim">Turns a solved Rubik's cube into your picture, using only legal turns.</p></header>
+<header><h1>Image to Rubik's</h1><p class="dim">Turns a solved Rubik's cube into your picture, using only legal turns. Your image never leaves your device.</p></header>
 <div class="cols">
 <section class="card">
   <input type="file" id="file" accept="image/*" hidden>
@@ -52,13 +60,14 @@ input[type=number]{width:90px;flex:none}
   <p class="dim"><span id="count"></span> <span id="move"></span></p>
   <div class="row"><button id="back" aria-label="One move back">◀ Step</button><button id="play" class="go">Play</button><button id="fwd" aria-label="One move forward">Step ▶</button></div>
   <div class="row">
-    <label><span>Length</span><select id="secs"><option value="8">8 seconds</option><option value="20" selected>20 seconds</option><option value="60">1 minute</option><option value="0">1 move a second</option></select></label>
+    <label><span>Length</span><select id="secs"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="40">40 seconds</option><option value="90">90 seconds</option></select></label>
     <label><span>View</span><select id="mode"><option value="cube">Cube</option><option value="front">Picture only</option><option value="net">All six sides</option></select></label>
   </div>
   <div class="row"><button id="dlMoves">Save moves</button><button id="dlPng">Save picture</button></div>
   <details><summary>How to read the moves</summary><p class="dim">Hold the cube as shown at the start. R, L, U, D, F and B are the right, left, top, bottom, front and back sides. A number picks one single layer counted from that side, so 3R turns only the third layer from the right. ' means anticlockwise and 2 means a half turn.</p></details>
 </section>
 </div>
+<footer class="dim">Free hobby project. Not affiliated with or endorsed by Rubik's. <a href="https://github.com/aquast1/image-to-rubiks">Source code</a></footer>
 </main>
 <script>
 // NxNxN cube engine and "solved cube -> picture" solver.
@@ -390,6 +399,7 @@ function* solvePicture(N, wanted) {
   const faceColors = schemeFor(front), cube = new Cube(N, faceColors), list = new MoveList();
   const emit = (mv) => { cube.move(mv); list.push(mv); };
   if (N > 2) yield* solveCentres(cube, target, faceColors, emit);
+  const centreMoves = list.flat().length;
   yield* solveBorder('corner', cube, target, emit);
   if (N % 2 && N > 1) yield* solveBorder('mid', cube, target, emit);
   if (N > 3) yield* solveBorder('wing', cube, target, emit);
@@ -399,7 +409,7 @@ function* solvePicture(N, wanted) {
   for (const mv of moves) check.move(mv);
   let wrong = 0;
   for (let i = 0; i < N * N; i++) if (check.s[i] !== target[i]) wrong++;
-  return { N, faceColors, moves, wrong, target, changed };
+  return { N, faceColors, moves, centreMoves, wrong, target, changed };
 }
 
 // "3R'" = the third layer from the right, turned anticlockwise as seen from the right.
@@ -410,6 +420,156 @@ function notation(N, [axis, layer, t]) {
 }
 
 if (typeof module !== 'undefined') module.exports = { Cube, solvePicture, makeReachable, notation, movePos, schemeFor, MoveList };
+
+// Draws the cube (including layers in mid-turn) and plays a solution.
+const VIEW = 900, START_SPEED = 2.2, SHOW_TURNS = 14, REVEAL = 1.4; // speeds in turns per second
+const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (6 * t - 15) + 10); };
+// Each face: top-left corner, direction along a row, direction down a column, outward normal.
+const FACES = [
+  [[-1, 1, 1], [2, 0, 0], [0, -2, 0], [0, 0, 1]], [[-1, 1, -1], [2, 0, 0], [0, 0, 2], [0, 1, 0]],
+  [[1, 1, 1], [0, 0, -2], [0, -2, 0], [1, 0, 0]], [[1, 1, -1], [-2, 0, 0], [0, -2, 0], [0, 0, -1]],
+  [[-1, -1, 1], [2, 0, 0], [0, 0, -2], [0, -1, 0]], [[-1, 1, -1], [0, 0, 2], [0, -2, 0], [-1, 0, 0]]];
+function spin(v, k, a) {
+  const u = (k + 1) % 3, w = (k + 2) % 3, r = [...v], c = Math.cos(a), s = Math.sin(a);
+  r[u] = v[u] * c - v[w] * s; r[w] = v[u] * s + v[w] * c;
+  return r;
+}
+
+class Player {
+  constructor(canvas, palette, onChange) {
+    this.g = canvas.getContext('2d'); this.palette = palette; this.onChange = onChange;
+    this.mode = 'cube'; this.raf = 0; this.playing = false;
+  }
+  // steps: neighbouring moves about the same axis, which turn together.
+  load(N, faceColors, moves = [], centreMoves = 0) {
+    this.stop();
+    this.N = N; this.cube = new Cube(N, faceColors); this.steps = [];
+    for (const m of moves) { const p = this.steps[this.steps.length - 1]; if (p && p[0][0] === m[0]) p.push(m); else this.steps.push([m]); }
+    this.at = this.moves = this.net = 0; this.reveal = 0; this.turn = 0; this.total = moves.length;
+    this.T = Math.max(4, Math.floor(1000 / N)); this.L = N * this.T;
+    const mk = (s) => { const c = document.createElement('canvas'); c.width = c.height = s; return c; };
+    this.small = mk(N); this.pix = this.small.getContext('2d').createImageData(N, N);
+    this.grid = mk(this.L);
+    const gg = this.grid.getContext('2d'), w = Math.min(10, Math.max(1, .15 * this.T));
+    gg.fillStyle = `rgba(0,0,0,${N > 120 ? .3 : .5})`;
+    for (let i = 0; i <= N; i++) { gg.fillRect(i * this.T - w / 2, 0, w, this.L); gg.fillRect(0, i * this.T - w / 2, this.L, w); }
+    this.tex = FACES.map(() => mk(this.L)); this.dirty = FACES.map(() => true);
+    // Weight per step: more time while the picture first appears, less for the small edge fixes at the end.
+    const S = this.steps.length; this.C = [0];
+    let seen = 0;
+    this.steps.forEach((st, i) => {
+      const base = seen < centreMoves * .4 ? 1 : seen < centreMoves ? .6 : .25, d = Math.min(i, S - 1 - i);
+      seen += st.length;
+      this.C.push(this.C[i] + 1 + (base - 1) * (d > 12 ? smooth(Math.log(d / 12) / Math.log(8)) : 0));
+    });
+    this.changed();
+  }
+  changed() { this.draw(); this.onChange(this); }
+  apply(dir) {
+    const st = this.steps[dir > 0 ? this.at : this.at - 1];
+    for (const [a, l, t] of st) {
+      const q = dir > 0 ? t : 4 - t;
+      this.cube.move([a, l, q]);
+      if (a === 2 && l === this.N - 1) this.net = (this.net + q) % 4;
+    }
+    this.at += dir; this.moves += dir * st.length; this.dirty.fill(true);
+  }
+  jump(i) {
+    i = Math.max(0, Math.min(this.steps.length, i));
+    while (this.at < i) this.apply(1);
+    while (this.at > i) this.apply(-1);
+  }
+  upright() { while (this.net && this.at < this.steps.length) this.apply(1); }
+  stop() { cancelAnimationFrame(this.raf); this.playing = false; this.turn = 0; }
+  seek(i) { this.stop(); this.reveal = 0; this.jump(i); this.upright(); this.changed(); }
+  stepBy(dir) {
+    this.stop(); this.reveal = 0;
+    if (dir > 0 ? this.at >= this.steps.length : this.at <= 0) return this.changed();
+    if (dir < 0) this.apply(-1);
+    const t0 = performance.now(), tick = (now) => {
+      const p = Math.min(1, Math.max(0, (now - t0) / 350));
+      this.turn = smooth(dir > 0 ? p : 1 - p);
+      if (p < 1) { this.raf = requestAnimationFrame(tick); return this.draw(); }
+      this.turn = 0; if (dir > 0) this.apply(1);
+      this.changed();
+    };
+    this.raf = requestAnimationFrame(tick); this.onChange(this);
+  }
+  // Speed rises and falls on a smooth curve that covers the whole solution in `seconds`.
+  timeline(seconds) {
+    const W = this.C[this.steps.length], D = Math.min(seconds, W / START_SPEED), n = Math.max(2, Math.round(D * 60));
+    const build = (K) => { const p = [0]; for (let i = 0; i < n; i++) p.push(p[i] + START_SPEED / 60 * Math.exp(K * Math.sin(Math.PI * (i + .5) / n) ** 2)); return p; };
+    let a = 0, b = 25;
+    for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (build(m)[n] < W) a = m; else b = m; }
+    const p = build(a), k = W / p[n];
+    return { D, n, p: p.map((v) => v * k) };
+  }
+  play(seconds) {
+    const S = this.steps.length; if (!S) return;
+    this.stop(); if (this.at >= S) this.jump(0);
+    this.reveal = 0; this.playing = true;
+    const { D, n, p } = this.timeline(seconds), C = this.C;
+    let i0 = 0; while (i0 < n && p[i0] < C[this.at]) i0++;
+    let time = i0 / n * D, last = performance.now();
+    const tick = (now) => {
+      time += Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; // no big leap after a stall
+      const x = Math.min(n, time / D * n), i = Math.min(n - 1, Math.floor(x)), where = time >= D ? C[S] : p[i] + (p[i + 1] - p[i]) * (x - i);
+      while (this.at < S && C[this.at + 1] <= where + 1e-6) this.apply(1);
+      this.turn = 0;
+      if (this.at < S) {
+        const w = C[this.at + 1] - C[this.at], speed = (p[i + 1] - p[i]) * n / D / w;
+        if (speed < SHOW_TURNS) this.turn = smooth((where - C[this.at]) / w);
+        else this.upright(); // too fast to follow: only show the front while it is the right way up
+      } else this.reveal = smooth((time - D) / REVEAL);
+      if (time >= D + REVEAL) { this.reveal = 1; this.playing = false; return this.changed(); }
+      this.raf = requestAnimationFrame(tick); this.changed();
+    };
+    this.raf = requestAnimationFrame(tick); this.onChange(this);
+  }
+  face(f) {
+    const t = this.tex[f]; if (!this.dirty[f]) return t;
+    const { N, pix, small, L } = this, d = pix.data, s = this.cube.s, o = f * N * N;
+    for (let i = 0; i < N * N; i++) { const q = this.palette[s[o + i]]; d[4 * i] = q[0]; d[4 * i + 1] = q[1]; d[4 * i + 2] = q[2]; d[4 * i + 3] = 255; }
+    small.getContext('2d').putImageData(pix, 0, 0);
+    const g = t.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(small, 0, 0, L, L); g.drawImage(this.grid, 0, 0);
+    this.dirty[f] = false;
+    return t;
+  }
+  draw() {
+    const { g, N, L, T } = this;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, VIEW, VIEW);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    if (this.mode === 'front') return void g.drawImage(this.face(0), 10, 10, 880, 880);
+    if (this.mode === 'net') {
+      const at = { 1: [1, 0], 5: [0, 1], 0: [1, 1], 2: [2, 1], 3: [3, 1], 4: [1, 2] };
+      for (const f in at) g.drawImage(this.face(+f), 15 + at[f][0] * 218, 125 + at[f][1] * 218, 215, 215);
+      return;
+    }
+    const q = this.reveal, done = this.total ? this.moves / this.total : 0;
+    const yaw = (-.62 + .2 * Math.sin(done * Math.PI) ** 2) * (1 - q), pitch = .42 * (1 - q), u = (540 + 320 * q) / 2;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cam = ([x, y, z]) => { const b = -x * sy + z * cy; return [x * cy + z * sy, y * cp - b * sp, y * sp + b * cp]; };
+    const step = this.turn ? this.steps[this.at] : null, k = step ? step[0][0] : 0, ang = new Array(N).fill(0);
+    if (step) for (const [, l, t] of step) ang[l] = -(t === 3 ? -1 : t) * Math.PI / 2 * this.turn;
+    const slabs = [];
+    for (let i = 0; i < N; i++) { const p = slabs[slabs.length - 1]; if (p && p.a === ang[i]) p.hi = i; else slabs.push({ lo: i, hi: i, a: ang[i] }); }
+    const axis = [0, 0, 0]; axis[k] = 1;
+    if (cam(axis)[2] < 0) slabs.reverse(); // farthest first
+    for (const { lo, hi, a } of slabs) FACES.forEach(([o, c, r, n], f) => {
+      const wn = spin(n, k, a); if (cam(wn)[2] < .002) return;
+      const O = [...o]; let x = 0, y = 0, w = L, h = L, inside = false;
+      if (n[k]) { const e = n[k] > 0 ? hi : lo; if (e !== (n[k] > 0 ? N - 1 : 0)) { inside = true; O[k] = -1 + 2 * (n[k] > 0 ? hi + 1 : lo) / N; } }
+      else { const from = ((c[k] || r[k]) > 0 ? lo : N - 1 - hi) * T, len = (hi - lo + 1) * T; if (c[k]) { x = from; w = len; } else { y = from; h = len; } }
+      const P = cam(spin(O, k, a)), A = cam(spin(c, k, a)), B = cam(spin(r, k, a));
+      g.setTransform(A[0] * u / L, -A[1] * u / L, B[0] * u / L, -B[1] * u / L, VIEW / 2 + P[0] * u, VIEW / 2 - P[1] * u);
+      if (inside) { g.fillStyle = '#0b0c0f'; g.fillRect(0, 0, L, L); return; }
+      g.drawImage(this.face(f), x, y, w, h, x, y, w, h);
+      const dark = .1 * wn[1] ** 2 + .3 * wn[0] ** 2;
+      if (dark > .002) { g.fillStyle = `rgba(0,0,0,${dark})`; g.fillRect(x, y, w, h); }
+    });
+  }
+}
 
 </script>
 <script>
@@ -457,7 +617,8 @@ function toCubeColors(px, N, { style, dither, bright }) {
   return out;
 }
 
-let img, crop = { x: .5, y: .27 }, target, sol = null, cube = null, pos = 0, playing = 0, job = 0;
+let img, crop = { x: .5, y: .27 }, target, sol = null, job = 0;
+const player = new Player($('view'), RGB, controls);
 const scratch = document.createElement('canvas');
 const side = () => Math.min(img.naturalWidth, img.naturalHeight) / +$('zoom').value;
 
@@ -468,7 +629,7 @@ function clampCrop() {
 }
 function refresh() {
   if (!img) return;
-  stop(); job++; sol = null;
+  job++; sol = null;
   const N = +$('n').value;
   $('nText').textContent = `${N} × ${N}`;
   clampCrop();
@@ -490,10 +651,8 @@ function refresh() {
   const p = $('preview').getContext('2d');
   p.imageSmoothingEnabled = false;
   p.drawImage(faceCanvas(target, 0, N), 0, 0, 300, 300);
-  cube = new Cube(N, schemeFor(5));
-  pos = 0;
+  player.load(N, schemeFor(5));
   $('status').textContent = 'Ready. Press “Work out the moves”.';
-  controls(); draw();
 }
 function faceCanvas(data, f, N) {
   const c = document.createElement('canvas'); c.width = c.height = N;
@@ -502,67 +661,18 @@ function faceCanvas(data, f, N) {
   g.putImageData(im, 0, 0);
   return c;
 }
-// Draw one face as a parallelogram: origin, then the vectors along its rows and columns.
-function face(g, f, ox, oy, ax, ay, bx, by, shade) {
-  const N = cube.N;
-  g.save();
-  g.setTransform(ax / N, ay / N, bx / N, by / N, ox, oy);
-  g.imageSmoothingEnabled = false;
-  g.drawImage(faceCanvas(cube.s, f, N), 0, 0);
-  if (shade) { g.fillStyle = `rgba(0,0,0,${shade})`; g.fillRect(0, 0, N, N); }
-  const cell = Math.hypot(ax, ay) / N;
-  if (cell > 5) {
-    g.strokeStyle = '#111'; g.lineWidth = Math.min(.12, 2.5 / cell); g.beginPath();
-    for (let i = 0; i <= N; i++) { g.moveTo(i, 0); g.lineTo(i, N); g.moveTo(0, i); g.lineTo(N, i); }
-    g.stroke();
-  }
-  g.restore();
-}
-function draw() {
-  if (!cube) return;
-  const v = $('view'), g = v.getContext('2d'), mode = $('mode').value;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 900, 900);
-  if (mode === 'front') face(g, 0, 10, 10, 880, 0, 0, 880, 0);
-  else if (mode === 'net') {
-    const s = 215, x = 15, y = 125, at = { 1: [1, 0], 5: [0, 1], 0: [1, 1], 2: [2, 1], 3: [3, 1], 4: [1, 2] };
-    for (const f in at) face(g, +f, x + at[f][0] * (s + 3), y + at[f][1] * (s + 3), s, 0, 0, s, 0);
-  } else {
-    const s = 700, d = 180;
-    face(g, 0, 10, 10 + d, s, 0, 0, s, 0);
-    face(g, 1, 10 + d, 10, s, 0, -d, d, .12);
-    face(g, 2, 10 + s, 10 + d, d, -d, 0, s, .28);
-  }
-}
-function go(to) {
-  if (!sol) return;
-  to = Math.max(0, Math.min(sol.moves.length, Math.round(to)));
-  while (pos < to) cube.move(sol.moves[pos++]);
-  while (pos > to) { const [a, l, t] = sol.moves[--pos]; cube.move([a, l, 4 - t]); }
-  controls(); draw();
-}
 function controls() {
-  const n = sol ? sol.moves.length : 0;
+  const n = sol ? player.steps.length : 0, at = player.at;
   for (const id of ['scrub', 'back', 'play', 'fwd', 'dlMoves', 'dlPng']) $(id).disabled = !sol || !n && id !== 'dlPng';
-  $('scrub').max = n; $('scrub').value = pos;
-  $('count').textContent = sol ? `Move ${pos.toLocaleString()} of ${n.toLocaleString()}` : '';
-  $('move').textContent = sol && pos ? notation(sol.N, sol.moves[pos - 1]) : '';
-  $('play').textContent = playing ? 'Pause' : pos && pos === n ? 'Replay' : 'Play';
+  $('scrub').max = n; $('scrub').value = at;
+  $('count').textContent = sol ? `Move ${player.moves.toLocaleString()} of ${sol.moves.length.toLocaleString()}` : '';
+  const st = sol && at ? player.steps[at - 1] : [];
+  $('move').textContent = st.slice(0, 4).map((m) => notation(sol.N, m)).join(' ') + (st.length > 4 ? ' …' : '');
+  $('play').textContent = player.playing ? 'Pause' : at && at === n ? 'Replay' : 'Play';
 }
-function stop() { cancelAnimationFrame(playing); playing = 0; }
-function play() {
-  if (pos === sol.moves.length) go(0);
-  const n = sol.moves.length, secs = +$('secs').value, rate = secs ? Math.max(1, n / secs) : 1;
-  let last = performance.now(), exact = pos;
-  const tick = (now) => {
-    exact += (now - last) / 1000 * rate; last = now;
-    playing = requestAnimationFrame(tick);
-    if (Math.floor(exact) > pos) go(Math.floor(exact));
-    if (pos >= n) { stop(); controls(); }
-  };
-  playing = requestAnimationFrame(tick); controls();
-}
+const play = () => player.play(+$('secs').value);
 async function solve() {
-  stop();
+  player.stop(); controls();
   const id = ++job, N = +$('n').value, it = solvePicture(N, target);
   $('solve').disabled = true; $('status').textContent = 'Working out the moves…';
   await new Promise((r) => setTimeout(r, 30));
@@ -572,14 +682,14 @@ async function solve() {
       if (performance.now() - t > 40) { await new Promise((q) => setTimeout(q)); if (id !== job) return; t = performance.now(); }
     }
     if (id !== job) return;
-    sol = r.value; cube = new Cube(N, sol.faceColors); pos = 0;
+    sol = r.value;
     if (sol.wrong) throw new Error(`${sol.wrong} stickers ended up wrong`);
     const k = sol.changed.length;
     $('status').textContent = `Solved in ${sol.moves.length.toLocaleString()} moves, and checked by replaying them on a fresh cube.` +
       (k ? ` ${k} edge sticker${k > 1 ? 's were' : ' was'} recoloured, because a real cube doesn't have the pieces for the exact picture.` : '');
-    controls(); draw();
+    player.load(N, sol.faceColors, sol.moves, sol.centreMoves);
     $('view').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    if (sol.moves.length) play();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
   } catch (e) { sol = null; controls(); $('status').textContent = 'Something went wrong: ' + e.message; }
   finally { $('solve').disabled = false; }
 }
@@ -608,12 +718,12 @@ $('preview').onpointermove = (e) => {
 };
 $('preview').onpointerup = $('preview').onpointercancel = () => { drag = null; };
 $('solve').onclick = solve;
-$('play').onclick = () => { if (playing) { stop(); controls(); } else play(); };
-$('back').onclick = () => { stop(); go(pos - 1); };
-$('fwd').onclick = () => { stop(); go(pos + 1); };
-$('scrub').oninput = () => { stop(); go(+$('scrub').value); };
-$('secs').onchange = () => { if (playing) { stop(); play(); } };
-$('mode').onchange = draw;
+$('play').onclick = () => { if (player.playing) { player.stop(); player.changed(); } else play(); };
+$('back').onclick = () => player.stepBy(-1);
+$('fwd').onclick = () => player.stepBy(1);
+$('scrub').oninput = () => player.seek(+$('scrub').value);
+$('secs').onchange = () => { if (player.playing) play(); };
+$('mode').onchange = () => { player.mode = $('mode').value; player.draw(); };
 $('dlMoves').onclick = () => {
   const c = sol.faceColors.map((k) => NAMES[k]);
   save('cube-moves.txt', new Blob([`${sol.N}x${sol.N}x${sol.N} cube, ${sol.moves.length} moves\nStart solved, with ${c[0]} in front, ${c[1]} on top and ${c[2]} on the right.\n\n` + sol.moves.map((m) => notation(sol.N, m)).join(' ') + '\n'], { type: 'text/plain' }));

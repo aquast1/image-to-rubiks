@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Image to Rubik's</title>
+<meta name="description" content="Turn a solved Rubik's cube into any picture, using only legal moves. Free, and your image stays on your device.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Image to Rubik's">
+<meta property="og:description" content="Turn a solved Rubik's cube into any picture, using only legal moves.">
+<meta property="og:url" content="https://aquast1.github.io/image-to-rubiks/">
+<meta property="og:image" content="https://aquast1.github.io/image-to-rubiks/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 3'%3E%3Crect width='3' height='3' fill='%23ffd500'/%3E%3Cpath d='M0 0h1v1H0zM2 1h1v1H2z' fill='%23c41e32'/%3E%3Cpath d='M1 1h1v1H1zM0 2h1v1H0z' fill='%230046ad'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--bg:#14161b;--card:#1e2128;--line:#343946;--text:#eceef3;--dim:#a2a9b8;--go:#ffd500}
 *{box-sizing:border-box}
@@ -24,13 +32,13 @@ button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
 .go{background:var(--go);color:#191600;font-weight:700;border:0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
 input[type=number]{width:90px;flex:none}
-#move{font:600 1rem ui-monospace,monospace}
+a{color:inherit}#move{font:600 1rem ui-monospace,monospace}
 :focus-visible{outline:2px solid var(--go);outline-offset:2px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>Image to Rubik's</h1><p class="dim">Turns a solved Rubik's cube into your picture, using only legal turns.</p></header>
+<header><h1>Image to Rubik's</h1><p class="dim">Turns a solved Rubik's cube into your picture, using only legal turns. Your image never leaves your device.</p></header>
 <div class="cols">
 <section class="card">
   <input type="file" id="file" accept="image/*" hidden>
@@ -52,16 +60,18 @@ input[type=number]{width:90px;flex:none}
   <p class="dim"><span id="count"></span> <span id="move"></span></p>
   <div class="row"><button id="back" aria-label="One move back">◀ Step</button><button id="play" class="go">Play</button><button id="fwd" aria-label="One move forward">Step ▶</button></div>
   <div class="row">
-    <label><span>Length</span><select id="secs"><option value="8">8 seconds</option><option value="20" selected>20 seconds</option><option value="60">1 minute</option><option value="0">1 move a second</option></select></label>
+    <label><span>Length</span><select id="secs"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="40">40 seconds</option><option value="90">90 seconds</option></select></label>
     <label><span>View</span><select id="mode"><option value="cube">Cube</option><option value="front">Picture only</option><option value="net">All six sides</option></select></label>
   </div>
   <div class="row"><button id="dlMoves">Save moves</button><button id="dlPng">Save picture</button></div>
   <details><summary>How to read the moves</summary><p class="dim">Hold the cube as shown at the start. R, L, U, D, F and B are the right, left, top, bottom, front and back sides. A number picks one single layer counted from that side, so 3R turns only the third layer from the right. ' means anticlockwise and 2 means a half turn.</p></details>
 </section>
 </div>
+<footer class="dim">Free hobby project. Not affiliated with or endorsed by Rubik's. <a href="https://github.com/aquast1/image-to-rubiks">Source code</a></footer>
 </main>
 <script>
 /*ENGINE*/
+/*PLAYER*/
 </script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -108,7 +118,8 @@ function toCubeColors(px, N, { style, dither, bright }) {
   return out;
 }
 
-let img, crop = { x: .5, y: .27 }, target, sol = null, cube = null, pos = 0, playing = 0, job = 0;
+let img, crop = { x: .5, y: .27 }, target, sol = null, job = 0;
+const player = new Player($('view'), RGB, controls);
 const scratch = document.createElement('canvas');
 const side = () => Math.min(img.naturalWidth, img.naturalHeight) / +$('zoom').value;
 
@@ -119,7 +130,7 @@ function clampCrop() {
 }
 function refresh() {
   if (!img) return;
-  stop(); job++; sol = null;
+  job++; sol = null;
   const N = +$('n').value;
   $('nText').textContent = `${N} × ${N}`;
   clampCrop();
@@ -141,10 +152,8 @@ function refresh() {
   const p = $('preview').getContext('2d');
   p.imageSmoothingEnabled = false;
   p.drawImage(faceCanvas(target, 0, N), 0, 0, 300, 300);
-  cube = new Cube(N, schemeFor(5));
-  pos = 0;
+  player.load(N, schemeFor(5));
   $('status').textContent = 'Ready. Press “Work out the moves”.';
-  controls(); draw();
 }
 function faceCanvas(data, f, N) {
   const c = document.createElement('canvas'); c.width = c.height = N;
@@ -153,67 +162,18 @@ function faceCanvas(data, f, N) {
   g.putImageData(im, 0, 0);
   return c;
 }
-// Draw one face as a parallelogram: origin, then the vectors along its rows and columns.
-function face(g, f, ox, oy, ax, ay, bx, by, shade) {
-  const N = cube.N;
-  g.save();
-  g.setTransform(ax / N, ay / N, bx / N, by / N, ox, oy);
-  g.imageSmoothingEnabled = false;
-  g.drawImage(faceCanvas(cube.s, f, N), 0, 0);
-  if (shade) { g.fillStyle = `rgba(0,0,0,${shade})`; g.fillRect(0, 0, N, N); }
-  const cell = Math.hypot(ax, ay) / N;
-  if (cell > 5) {
-    g.strokeStyle = '#111'; g.lineWidth = Math.min(.12, 2.5 / cell); g.beginPath();
-    for (let i = 0; i <= N; i++) { g.moveTo(i, 0); g.lineTo(i, N); g.moveTo(0, i); g.lineTo(N, i); }
-    g.stroke();
-  }
-  g.restore();
-}
-function draw() {
-  if (!cube) return;
-  const v = $('view'), g = v.getContext('2d'), mode = $('mode').value;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 900, 900);
-  if (mode === 'front') face(g, 0, 10, 10, 880, 0, 0, 880, 0);
-  else if (mode === 'net') {
-    const s = 215, x = 15, y = 125, at = { 1: [1, 0], 5: [0, 1], 0: [1, 1], 2: [2, 1], 3: [3, 1], 4: [1, 2] };
-    for (const f in at) face(g, +f, x + at[f][0] * (s + 3), y + at[f][1] * (s + 3), s, 0, 0, s, 0);
-  } else {
-    const s = 700, d = 180;
-    face(g, 0, 10, 10 + d, s, 0, 0, s, 0);
-    face(g, 1, 10 + d, 10, s, 0, -d, d, .12);
-    face(g, 2, 10 + s, 10 + d, d, -d, 0, s, .28);
-  }
-}
-function go(to) {
-  if (!sol) return;
-  to = Math.max(0, Math.min(sol.moves.length, Math.round(to)));
-  while (pos < to) cube.move(sol.moves[pos++]);
-  while (pos > to) { const [a, l, t] = sol.moves[--pos]; cube.move([a, l, 4 - t]); }
-  controls(); draw();
-}
 function controls() {
-  const n = sol ? sol.moves.length : 0;
+  const n = sol ? player.steps.length : 0, at = player.at;
   for (const id of ['scrub', 'back', 'play', 'fwd', 'dlMoves', 'dlPng']) $(id).disabled = !sol || !n && id !== 'dlPng';
-  $('scrub').max = n; $('scrub').value = pos;
-  $('count').textContent = sol ? `Move ${pos.toLocaleString()} of ${n.toLocaleString()}` : '';
-  $('move').textContent = sol && pos ? notation(sol.N, sol.moves[pos - 1]) : '';
-  $('play').textContent = playing ? 'Pause' : pos && pos === n ? 'Replay' : 'Play';
+  $('scrub').max = n; $('scrub').value = at;
+  $('count').textContent = sol ? `Move ${player.moves.toLocaleString()} of ${sol.moves.length.toLocaleString()}` : '';
+  const st = sol && at ? player.steps[at - 1] : [];
+  $('move').textContent = st.slice(0, 4).map((m) => notation(sol.N, m)).join(' ') + (st.length > 4 ? ' …' : '');
+  $('play').textContent = player.playing ? 'Pause' : at && at === n ? 'Replay' : 'Play';
 }
-function stop() { cancelAnimationFrame(playing); playing = 0; }
-function play() {
-  if (pos === sol.moves.length) go(0);
-  const n = sol.moves.length, secs = +$('secs').value, rate = secs ? Math.max(1, n / secs) : 1;
-  let last = performance.now(), exact = pos;
-  const tick = (now) => {
-    exact += (now - last) / 1000 * rate; last = now;
-    playing = requestAnimationFrame(tick);
-    if (Math.floor(exact) > pos) go(Math.floor(exact));
-    if (pos >= n) { stop(); controls(); }
-  };
-  playing = requestAnimationFrame(tick); controls();
-}
+const play = () => player.play(+$('secs').value);
 async function solve() {
-  stop();
+  player.stop(); controls();
   const id = ++job, N = +$('n').value, it = solvePicture(N, target);
   $('solve').disabled = true; $('status').textContent = 'Working out the moves…';
   await new Promise((r) => setTimeout(r, 30));
@@ -223,14 +183,14 @@ async function solve() {
       if (performance.now() - t > 40) { await new Promise((q) => setTimeout(q)); if (id !== job) return; t = performance.now(); }
     }
     if (id !== job) return;
-    sol = r.value; cube = new Cube(N, sol.faceColors); pos = 0;
+    sol = r.value;
     if (sol.wrong) throw new Error(`${sol.wrong} stickers ended up wrong`);
     const k = sol.changed.length;
     $('status').textContent = `Solved in ${sol.moves.length.toLocaleString()} moves, and checked by replaying them on a fresh cube.` +
       (k ? ` ${k} edge sticker${k > 1 ? 's were' : ' was'} recoloured, because a real cube doesn't have the pieces for the exact picture.` : '');
-    controls(); draw();
+    player.load(N, sol.faceColors, sol.moves, sol.centreMoves);
     $('view').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    if (sol.moves.length) play();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
   } catch (e) { sol = null; controls(); $('status').textContent = 'Something went wrong: ' + e.message; }
   finally { $('solve').disabled = false; }
 }
@@ -259,12 +219,12 @@ $('preview').onpointermove = (e) => {
 };
 $('preview').onpointerup = $('preview').onpointercancel = () => { drag = null; };
 $('solve').onclick = solve;
-$('play').onclick = () => { if (playing) { stop(); controls(); } else play(); };
-$('back').onclick = () => { stop(); go(pos - 1); };
-$('fwd').onclick = () => { stop(); go(pos + 1); };
-$('scrub').oninput = () => { stop(); go(+$('scrub').value); };
-$('secs').onchange = () => { if (playing) { stop(); play(); } };
-$('mode').onchange = draw;
+$('play').onclick = () => { if (player.playing) { player.stop(); player.changed(); } else play(); };
+$('back').onclick = () => player.stepBy(-1);
+$('fwd').onclick = () => player.stepBy(1);
+$('scrub').oninput = () => player.seek(+$('scrub').value);
+$('secs').onchange = () => { if (player.playing) play(); };
+$('mode').onchange = () => { player.mode = $('mode').value; player.draw(); };
 $('dlMoves').onclick = () => {
   const c = sol.faceColors.map((k) => NAMES[k]);
   save('cube-moves.txt', new Blob([`${sol.N}x${sol.N}x${sol.N} cube, ${sol.moves.length} moves\nStart solved, with ${c[0]} in front, ${c[1]} on top and ${c[2]} on the right.\n\n` + sol.moves.map((m) => notation(sol.N, m)).join(' ') + '\n'], { type: 'text/plain' }));

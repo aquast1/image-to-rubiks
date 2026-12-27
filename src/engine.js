@@ -327,6 +327,7 @@ function* solvePicture(N, wanted) {
   const faceColors = schemeFor(front), cube = new Cube(N, faceColors), list = new MoveList();
   const emit = (mv) => { cube.move(mv); list.push(mv); };
   if (N > 2) yield* solveCentres(cube, target, faceColors, emit);
+  const centreMoves = list.flat().length;
   yield* solveBorder('corner', cube, target, emit);
   if (N % 2 && N > 1) yield* solveBorder('mid', cube, target, emit);
   if (N > 3) yield* solveBorder('wing', cube, target, emit);
@@ -336,7 +337,7 @@ function* solvePicture(N, wanted) {
   for (const mv of moves) check.move(mv);
   let wrong = 0;
   for (let i = 0; i < N * N; i++) if (check.s[i] !== target[i]) wrong++;
-  return { N, faceColors, moves, wrong, target, changed };
+  return { N, faceColors, moves, centreMoves, wrong, target, changed };
 }
 
 // "3R'" = the third layer from the right, turned anticlockwise as seen from the right.
